@@ -1,0 +1,1468 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Online Shop API (SUT)",
+    "description": "\nA small online-shop REST API (users, products, cart, coupons, orders, statistics).\n\n**Authentication:** call `POST /auth/login` to get a token, then send\n`Authorization: Bearer <token>` on protected endpoints. Missing/invalid token -> 401;\nendpoints reserved for admins return 403 to non-admin users.\n\n**Sample accounts:** `admin/admin123` (admin), `alice/alice123`, `bob/bob123` (customers).\n\nAll business rules are documented in each endpoint's description and in the\nfield descriptions of the request/response schemas.\n",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Register a new customer account",
+        "description": "Creates a new user with role 'customer'.\n\nBusiness rules:\n- `username` must be unique. If it already exists -> **409 Conflict**.\n- `email` must be a valid e-mail address. Invalid format -> **422**.\n- Any missing required field -> **422**.\n- On success -> **201 Created** with the created user. The password is never returned.",
+        "operationId": "register_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Username already exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Log in and obtain a bearer token",
+        "description": "Authenticates a user.\n\nBusiness rules:\n- Empty `username` or `password` -> **422**.\n- Wrong username or password -> **401 Unauthorized**.\n- On success -> **200** with `{token}`; use it as `Authorization: Bearer <token>`.",
+        "operationId": "login_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/products": {
+      "get": {
+        "tags": [
+          "Products"
+        ],
+        "summary": "List products",
+        "description": "Returns products ordered by id.\n\n- `limit` must be within 1..100 (outside -> **422**).\n- `offset` must be >= 0.",
+        "operationId": "list_products_products_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Page size, 1..100.",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Page size, 1..100."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of products to skip, >= 0.",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Number of products to skip, >= 0."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Product"
+                  },
+                  "title": "Response List Products Products Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Products"
+        ],
+        "summary": "Create a product (admin only)",
+        "description": "Creates a product. **Only users with role 'admin' may call this.**\n\n- No/invalid token -> **401**; authenticated but not admin -> **403 Forbidden**.\n- `price` must be > 0 (otherwise **422**).\n- `stock` must be >= 0 (otherwise **422**).\n- On success -> **201 Created** with the product.",
+        "operationId": "create_product_products_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Product"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/products/search": {
+      "get": {
+        "tags": [
+          "Products"
+        ],
+        "summary": "Search products by name",
+        "description": "Case-insensitive substring search on the product name (SQL LIKE '%q%').\n\n- Returns only products whose name contains `q`.\n- The search MUST be safe against SQL injection: `q` is treated purely as literal text, never as SQL.",
+        "operationId": "search_products_products_search_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Text to look for in product names.",
+              "title": "Q"
+            },
+            "description": "Text to look for in product names."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Product"
+                  },
+                  "title": "Response Search Products Products Search Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/products/{product_id}": {
+      "get": {
+        "tags": [
+          "Products"
+        ],
+        "summary": "Get a product by id",
+        "description": "- Existing product -> **200** with the product (`price` is a JSON number).\n- Unknown id -> **404 Not Found**.",
+        "operationId": "get_product_products__product_id__get",
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Product Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Product"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cart/items": {
+      "post": {
+        "tags": [
+          "Cart"
+        ],
+        "summary": "Add a product to the cart",
+        "description": "Adds `quantity` units of a product to the current user's cart. If the product is already in the cart, the quantities are added together.\n\n- `quantity` must be >= 1 (0 or negative -> **422**).\n- The resulting cart quantity must not exceed the product's stock -> otherwise **409 Conflict**.\n- Unknown `product_id` -> **404**.\n- On success -> **201 Created** with the cart line.",
+        "operationId": "add_item_cart_items_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartItemCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not enough stock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/cart/items/{product_id}": {
+      "put": {
+        "tags": [
+          "Cart"
+        ],
+        "summary": "Change the quantity of a cart line",
+        "description": "Sets the quantity of a product already in the cart.\n\n- `quantity` must be >= 1 (otherwise **422**).\n- `quantity` must not exceed the product's stock -> otherwise **409 Conflict**.\n- Product not in the cart -> **404**.\n- On success -> **200** with the updated cart line.",
+        "operationId": "update_item_cart_items__product_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": "Product id of the cart line.",
+              "title": "Product Id"
+            },
+            "description": "Product id of the cart line."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartItemUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not in cart.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not enough stock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Cart"
+        ],
+        "summary": "Remove a product from the cart",
+        "description": "Removes the cart line for `product_id`.\n\n- Product not in the cart -> **404**.\n- On success -> **200**.",
+        "operationId": "delete_item_cart_items__product_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": "Product id of the cart line.",
+              "title": "Product Id"
+            },
+            "description": "Product id of the cart line."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not in cart.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cart": {
+      "get": {
+        "tags": [
+          "Cart"
+        ],
+        "summary": "Get the current user's cart",
+        "description": "Returns all cart lines of the current user and the cart `total`.\n\n- `total` = Σ (unit_price × quantity) over all lines (0 for an empty cart).",
+        "operationId": "get_cart_cart_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cart"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/coupons/validate": {
+      "post": {
+        "tags": [
+          "Coupons"
+        ],
+        "summary": "Check whether a coupon code is usable",
+        "description": "- Existing **and active** coupon -> **200** with `{code, percent}`.\n- Unknown or inactive coupon -> **404**.\n- `percent` is always within 0..100.",
+        "operationId": "validate_coupon_coupons_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CouponValidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Coupon not found or inactive.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Checkout: create an order from the cart",
+        "description": "Creates an order from all lines currently in the user's cart.\n\n- Empty cart -> **400 Bad Request**.\n- Optional `coupon_code`: must exist and be active (otherwise **404**). discount = subtotal × percent / 100, and the discount can never exceed the subtotal, so **`total` is always >= 0**.\n- After a successful checkout the **cart is emptied**, so checking out again immediately returns 400.\n- On success -> **201 Created** with the order.",
+        "operationId": "create_order_orders_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/OrderCreate"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cart is empty.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Coupon not found or inactive.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/orders/{order_id}": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Get one of your orders",
+        "description": "- Unknown order id -> **404**.\n- Order belongs to another user -> **403 Forbidden**.\n- Own order -> **200** with the order.",
+        "operationId": "get_order_orders__order_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": "Order id.",
+              "title": "Order Id"
+            },
+            "description": "Order id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Order belongs to another user.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/statistics": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Sales statistics (admin only)",
+        "description": "Returns `{total_orders, total_revenue, average_order_value}`.\n\n- Only role 'admin' (no/invalid token -> **401**, non-admin -> **403**).\n- When there are no orders yet, all three values are **0** and the call still succeeds with **200** (it must never error).",
+        "operationId": "statistics_admin_statistics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Statistics"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Cart": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CartItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Lines currently in the cart."
+          },
+          "total": {
+            "type": "number",
+            "title": "Total",
+            "description": "Cart total. MUST equal the sum over all items of (unit_price x quantity), i.e. the sum of the item subtotals."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "Cart"
+      },
+      "CartItem": {
+        "properties": {
+          "product_id": {
+            "type": "integer",
+            "title": "Product Id",
+            "description": "Product id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Product name."
+          },
+          "unit_price": {
+            "type": "number",
+            "title": "Unit Price",
+            "description": "Current unit price of the product."
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity",
+            "description": "Units of this product in the cart (>= 1)."
+          },
+          "subtotal": {
+            "type": "number",
+            "title": "Subtotal",
+            "description": "unit_price x quantity."
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "name",
+          "unit_price",
+          "quantity",
+          "subtotal"
+        ],
+        "title": "CartItem"
+      },
+      "CartItemCreate": {
+        "properties": {
+          "product_id": {
+            "type": "integer",
+            "title": "Product Id",
+            "description": "Id of an existing product. Unknown product -> 404."
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity",
+            "description": "Number of units to add. MUST be >= 1 (0 or negative -> 422). The resulting quantity in the cart MUST NOT exceed the product's current stock (exceeding stock -> 409 Conflict).",
+            "examples": [
+              1
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "quantity"
+        ],
+        "title": "CartItemCreate"
+      },
+      "CartItemUpdate": {
+        "properties": {
+          "quantity": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Quantity",
+            "description": "New quantity for this cart line. MUST be >= 1 (0 or negative -> 422) and MUST NOT exceed the product's current stock (-> 409).",
+            "examples": [
+              2
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "quantity"
+        ],
+        "title": "CartItemUpdate"
+      },
+      "CouponOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "Coupon code."
+          },
+          "percent": {
+            "type": "number",
+            "title": "Percent",
+            "description": "Discount percentage. Always within the range 0..100 (inclusive)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "percent"
+        ],
+        "title": "CouponOut"
+      },
+      "CouponValidateRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Code",
+            "description": "Coupon code, case-sensitive.",
+            "examples": [
+              "SALE10"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "CouponValidateRequest"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LoginRequest": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Username",
+            "description": "Login name. Must not be empty (empty -> 422)."
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Password",
+            "description": "Password. Must not be empty (empty -> 422)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "LoginRequest"
+      },
+      "Message": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Human-readable message."
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "Message"
+      },
+      "Order": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Order id."
+          },
+          "user_id": {
+            "type": "integer",
+            "title": "User Id",
+            "description": "Owner of the order."
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Order lines, copied from the cart at checkout."
+          },
+          "subtotal": {
+            "type": "number",
+            "title": "Subtotal",
+            "description": "Sum of unit_price x quantity over all items."
+          },
+          "discount": {
+            "type": "number",
+            "title": "Discount",
+            "description": "Discount amount, 0 <= discount <= subtotal."
+          },
+          "total": {
+            "type": "number",
+            "title": "Total",
+            "description": "subtotal - discount. ALWAYS >= 0."
+          },
+          "coupon_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coupon Code",
+            "description": "Coupon applied, if any."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Order status. New orders are 'created'."
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At",
+            "description": "Creation timestamp, ISO-8601 UTC."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "items",
+          "subtotal",
+          "discount",
+          "total",
+          "status",
+          "created_at"
+        ],
+        "title": "Order"
+      },
+      "OrderCreate": {
+        "properties": {
+          "coupon_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coupon Code",
+            "description": "Optional coupon code. If given it must be an existing, active coupon (otherwise 404). The discount is percent% of the subtotal; a discount can never exceed 100% so the final order total is ALWAYS >= 0."
+          }
+        },
+        "type": "object",
+        "title": "OrderCreate",
+        "examples": [
+          {
+            "coupon_code": "SALE10"
+          },
+          {}
+        ]
+      },
+      "OrderItem": {
+        "properties": {
+          "product_id": {
+            "type": "integer",
+            "title": "Product Id",
+            "description": "Product id."
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity",
+            "description": "Units ordered."
+          },
+          "unit_price": {
+            "type": "number",
+            "title": "Unit Price",
+            "description": "Unit price at checkout time."
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "quantity",
+          "unit_price"
+        ],
+        "title": "OrderItem"
+      },
+      "Product": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Product id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Product name."
+          },
+          "price": {
+            "type": "number",
+            "title": "Price",
+            "description": "Unit price, a JSON number > 0."
+          },
+          "stock": {
+            "type": "integer",
+            "title": "Stock",
+            "description": "Units available in stock (>= 0). 0 means out of stock."
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "Free-text product description."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "price",
+          "stock",
+          "description"
+        ],
+        "title": "Product"
+      },
+      "ProductCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "description": "Product name, 1-200 characters."
+          },
+          "price": {
+            "type": "number",
+            "title": "Price",
+            "description": "Unit price. MUST be strictly greater than 0 (price > 0). A price of 0 or a negative price must be rejected with 422.",
+            "examples": [
+              99.5
+            ]
+          },
+          "stock": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Stock",
+            "description": "Units available in stock. Must be >= 0.",
+            "examples": [
+              10
+            ]
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Description",
+            "description": "Free-text product description.",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "price",
+          "stock"
+        ],
+        "title": "ProductCreate"
+      },
+      "RegisterRequest": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 3,
+            "title": "Username",
+            "description": "Login name, 3-50 characters. MUST be unique across all users: registering a username that already exists must be rejected with 409 Conflict.",
+            "examples": [
+              "charlie"
+            ]
+          },
+          "email": {
+            "type": "string",
+            "title": "Email",
+            "description": "User e-mail address. MUST be a syntactically valid e-mail address (local-part@domain.tld, e.g. 'charlie@example.com'). An invalid e-mail address must be rejected with 422 Unprocessable Entity.",
+            "examples": [
+              "charlie@example.com"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 6,
+            "title": "Password",
+            "description": "Plain password, 6-100 characters.",
+            "examples": [
+              "charlie123"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "email",
+          "password"
+        ],
+        "title": "RegisterRequest"
+      },
+      "Statistics": {
+        "properties": {
+          "total_orders": {
+            "type": "integer",
+            "title": "Total Orders",
+            "description": "Number of orders in the system (0 when none)."
+          },
+          "total_revenue": {
+            "type": "number",
+            "title": "Total Revenue",
+            "description": "Sum of all order totals (0 when there are no orders)."
+          },
+          "average_order_value": {
+            "type": "number",
+            "title": "Average Order Value",
+            "description": "total_revenue / total_orders. MUST be 0 (not an error) when there are no orders."
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_orders",
+          "total_revenue",
+          "average_order_value"
+        ],
+        "title": "Statistics"
+      },
+      "TokenOut": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token",
+            "description": "Bearer token. Send it as header 'Authorization: Bearer <token>'."
+          },
+          "token_type": {
+            "type": "string",
+            "title": "Token Type",
+            "description": "Always 'bearer'.",
+            "default": "bearer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "TokenOut"
+      },
+      "UserOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "User id."
+          },
+          "username": {
+            "type": "string",
+            "title": "Username",
+            "description": "Unique login name."
+          },
+          "email": {
+            "type": "string",
+            "title": "Email",
+            "description": "User e-mail address."
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "description": "Either 'customer' or 'admin'. New registrations are always 'customer'."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "email",
+          "role"
+        ],
+        "title": "UserOut"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "Token from POST /auth/login. Header: `Authorization: Bearer <token>`.",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Auth",
+      "description": "Registration and login."
+    },
+    {
+      "name": "Products",
+      "description": "Product catalogue."
+    },
+    {
+      "name": "Cart",
+      "description": "Shopping cart of the logged-in user."
+    },
+    {
+      "name": "Coupons",
+      "description": "Discount coupons (percent 0..100)."
+    },
+    {
+      "name": "Orders",
+      "description": "Checkout and order lookup."
+    },
+    {
+      "name": "Admin",
+      "description": "Administrative statistics."
+    }
+  ]
+}
